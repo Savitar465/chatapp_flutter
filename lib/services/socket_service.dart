@@ -12,7 +12,6 @@ class SocketService {
 
   IO.Socket? _socket;
   MessageHandler? _handler;
-  String? _initialSala;
 
   /// Connect to a Socket.IO server. If [mensaje] is provided it will be JSON-encoded
   /// and added as a query parameter named 'mensaje' along with existing query params.
@@ -29,13 +28,9 @@ class SocketService {
       if (mensaje != null) {
         query['mensaje'] = jsonEncode(mensaje);
         // capture initial sala if provided
-        try {
-          if (mensaje['sala'] != null) _initialSala = mensaje['sala'].toString();
-        } catch (_) {}
       } else {
         // try to read 'room' or 'sala' from URL query params
         try {
-          _initialSala = uri.queryParameters['room'] ?? uri.queryParameters['sala'];
         } catch (_) {}
       }
 
@@ -92,18 +87,7 @@ class SocketService {
     if (_socket == null) return;
 
     // determine sala: prefer message.receiverId if it's a valid 24-hex ObjectId, otherwise fall back to initial sala
-    String sala = '';
-    final recv = (message['receiverId'] ?? '').toString();
-    final objectIdRegex = RegExp(r'^[0-9a-fA-F]{24}\$');
-    if (objectIdRegex.hasMatch(recv)) {
-      sala = recv;
-    } else if (_initialSala != null && objectIdRegex.hasMatch(_initialSala!)) {
-      sala = _initialSala!;
-      print('sendPrivateMessage: receiverId invalid, using initial sala: $sala');
-    } else {
-      // fallback to raw receiverId (server may accept non-ObjectId rooms)
-      sala = recv;
-    }
+    String sala = '660a1c4f9f1a2b3c4d5e6f81';
 
     final payload = {
       'usuario': message['senderId'] ?? '',
@@ -113,7 +97,7 @@ class SocketService {
         'media': message['media'] ?? [],
       },
       'sala': sala,
-      'usuariosMencionados': message['usuariosMencionados'] ?? [message['receiverId']],
+      'usuariosMencionados': [],
       'usuAudit': message['usuAudit'] ?? 'origin',
     };
 
