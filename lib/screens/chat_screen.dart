@@ -10,13 +10,15 @@ class ChatScreen extends StatefulWidget {
   final String currentUserId;
   final String peerId;
   final String serverUrl;
+  final String salaId;
 
   const ChatScreen({
-    Key? key,
+    super.key,
     required this.currentUserId,
     required this.peerId,
     required this.serverUrl,
-  }) : super(key: key);
+    required this.salaId,
+  });
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -30,7 +32,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     // Load chat and connect sockets
-    context.read<ChatBloc>().add(LoadChat(userId: widget.currentUserId, peerId: widget.peerId));
+    context.read<ChatBloc>().add(LoadChat(userId: widget.currentUserId, peerId: widget.peerId, salaId: widget.salaId));
   }
 
   void _send() {
@@ -42,9 +44,9 @@ class _ChatScreenState extends State<ChatScreen> {
       senderId: widget.currentUserId,
       receiverId: widget.peerId,
       text: text,
+      salaId: widget.salaId,
       timestamp: DateTime.now(),
     );
-
     context.read<ChatBloc>().add(SendMessage(message));
     _controller.clear();
 
@@ -61,33 +63,46 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _buildMessageTile(ChatMessage msg) {
     final isMe = msg.senderId == widget.currentUserId;
-    final align = isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start;
-    final bg = isMe ? Colors.blueAccent : Colors.grey.shade200;
+    final align = isMe ? Alignment.centerRight : Alignment.centerLeft;
+    final bg = isMe ? Colors.blueAccent : Colors.grey.shade300;
     final textColor = isMe ? Colors.white : Colors.black87;
-
-    return Column(
-      crossAxisAlignment: align,
-      children: [
-        Container(
-          margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(12),
+    final borderRadius = isMe
+        ? const BorderRadius.only(
+            topLeft: Radius.circular(16),
+            topRight: Radius.circular(16),
+            bottomLeft: Radius.circular(16),
+          )
+        : const BorderRadius.only(
+            topLeft: Radius.circular(16),
+            topRight: Radius.circular(16),
+            bottomRight: Radius.circular(16),
+          );
+    return Container(
+      alignment: align,
+      margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+      child: Column(
+        crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: borderRadius,
+            ),
+            child: Text(
+              msg.text,
+              style: TextStyle(color: textColor, fontSize: 16),
+            ),
           ),
-          child: Text(
-            msg.text,
-            style: TextStyle(color: textColor),
+          Padding(
+            padding: const EdgeInsets.only(top: 2, left: 4, right: 4),
+            child: Text(
+              _formatTime(msg.timestamp),
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
-          child: Text(
-            _formatTime(msg.timestamp),
-            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -101,7 +116,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Chat with ${widget.peerId}'),
+        title: Text('Chat with \\${widget.peerId}'),
         backgroundColor: Theme.of(context).colorScheme.primary,
       ),
       body: Column(
@@ -112,21 +127,18 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (state.status == ChatStatus.loading) {
                   return const Center(child: CircularProgressIndicator());
                 }
-
-                final messages = state.messages;
-
+                final messages = List<ChatMessage>.from(state.messages)
+                  ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+                if (messages.isEmpty) {
+                  return const Center(child: Text('No messages yet.'));
+                }
                 return ListView.builder(
                   controller: _scrollController,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   itemCount: messages.length,
                   itemBuilder: (context, index) {
                     final msg = messages[index];
-                    return Align(
-                      alignment: msg.senderId == widget.currentUserId
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      child: _buildMessageTile(msg),
-                    );
+                    return _buildMessageTile(msg);
                   },
                 );
               },
@@ -142,7 +154,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     child: TextField(
                       controller: _controller,
                       textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _send(),
+                      // onSubmitted: (_) => _send(),
                       decoration: const InputDecoration(
                         hintText: 'Type a message',
                         border: OutlineInputBorder(
@@ -172,4 +184,3 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 }
-

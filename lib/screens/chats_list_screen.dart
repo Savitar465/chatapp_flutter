@@ -1,128 +1,133 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 import '../bloc/chat_bloc.dart';
 import '../models/user.dart';
+import '../services/sala_service.dart';
 import 'chat_screen.dart';
 import 'contacts_screen.dart';
 
-class Conversation {
-  final String id;
-  final String name;
-  final String lastMessage;
-  final DateTime updatedAt;
-  final int unread;
-
-  Conversation({
-    required this.id,
-    required this.name,
-    required this.lastMessage,
-    required this.updatedAt,
-    this.unread = 0,
-  });
-}
-
-class ChatsListScreen extends StatelessWidget {
+class ChatsListScreen extends StatefulWidget {
   final User currentUser;
   final String serverUrl;
 
-  const ChatsListScreen({Key? key, required this.currentUser, required this.serverUrl}) : super(key: key);
+  const ChatsListScreen({super.key, required this.currentUser, required this.serverUrl});
 
-  List<Conversation> _sampleConversations() {
-    return [
-      Conversation(
-        id: 'user2',
-        name: 'Alice',
-        lastMessage: 'See you later!',
-        updatedAt: DateTime.now().subtract(const Duration(minutes: 5)),
-        unread: 1,
-      ),
-      Conversation(
-        id: 'user3',
-        name: 'Bob',
-        lastMessage: 'Thanks for that.',
-        updatedAt: DateTime.now().subtract(const Duration(hours: 2)),
-        unread: 0,
-      ),
-      Conversation(
-        id: 'user4',
-        name: 'Charlie',
-        lastMessage: 'Let\'s catch up tomorrow.',
-        updatedAt: DateTime.now().subtract(const Duration(days: 1)),
-        unread: 3,
-      ),
-    ];
+  @override
+  State<ChatsListScreen> createState() => _ChatsListScreenState();
+}
+
+class _ChatsListScreenState extends State<ChatsListScreen> {
+  late Future<List<dynamic>> _salasFuture;
+  late Future<Map<String, String>> _userIdToUsernameFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _salasFuture = SalaService.fetchUserSalas(widget.currentUser.id);
+    _userIdToUsernameFuture = _fetchUserIdToUsernameMap();
   }
 
-  String _formatTime(DateTime dt) {
-    final now = DateTime.now();
-    final diff = now.difference(dt);
-    if (diff.inDays >= 1) return '${diff.inDays}d';
-    if (diff.inHours >= 1) return '${diff.inHours}h';
-    if (diff.inMinutes >= 1) return '${diff.inMinutes}m';
-    return 'now';
+  Future<Map<String, String>> _fetchUserIdToUsernameMap() async {
+    final response = await http.get(
+      Uri.parse('http://192.168.1.21:3001/v1/usuarios/search?criteria=%7B%7D'),
+      headers: {'accept': 'application/json'},
+    );
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      final items = data['items'] as List<dynamic>;
+      return {for (var u in items) u['id']: u['username']};
+    } else {
+      throw Exception('Failed to load users');
+    }
   }
 
-  void _openChat(BuildContext context, String peerId) {
+  void _openChat(String salaId, String peerUsername) {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => BlocProvider(
-          create: (_) => ChatBloc(serverUrl: serverUrl),
+          create: (_) => ChatBloc(serverUrl: widget.serverUrl),
           child: ChatScreen(
-            currentUserId: currentUser.username,
-            peerId: peerId,
-            serverUrl: serverUrl,
+            currentUserId: widget.currentUser.id,
+            peerId: peerUsername,
+            serverUrl: widget.serverUrl,
+            salaId: salaId,
           ),
         ),
       ),
     );
   }
 
+  void _reloadSalas() {
+    setState(() {
+      _salasFuture = SalaService.fetchUserSalas(widget.currentUser.id);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final conversations = _sampleConversations();
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Chats'),
-        backgroundColor: Theme.of(context).colorScheme.primary,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Reload',
+            onPressed: _reloadSalas,
+          ),
           IconButton(
             icon: const Icon(Icons.contacts),
             tooltip: 'Contacts',
             onPressed: () {
               Navigator.of(context).push(
-                MaterialPageRoute(builder: (context) => const ContactsScreen()),
+                MaterialPageRoute(
+                  builder: (context) => ContactsScreen(currentUser: widget.currentUser),
+                ),
               );
             },
           ),
         ],
       ),
-      body: ListView.separated(
-        itemCount: conversations.length,
-        separatorBuilder: (_, __) => const Divider(height: 1),
-        itemBuilder: (context, index) {
-          final c = conversations[index];
-          return ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            leading: CircleAvatar(child: Text(c.name.substring(0, 1))),
-            title: Text(c.name),
-            subtitle: Text(c.lastMessage, maxLines: 1, overflow: TextOverflow.ellipsis),
-            trailing: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(_formatTime(c.updatedAt), style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
-                if (c.unread > 0) ...[
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(color: Colors.redAccent, borderRadius: BorderRadius.circular(12)),
-                    child: Text(c.unread.toString(), style: const TextStyle(color: Colors.white, fontSize: 12)),
-                  )
-                ]
-              ],
-            ),
-            onTap: () => _openChat(context, c.id),
+      body: FutureBuilder<List<dynamic>>(
+        future: _salasFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          } else if (snapshot.hasError) {
+            return Center(child: Text('Error: \\${snapshot.error}'));
+          } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
+            return const Center(child: Text('No conversations found.'));
+          }
+          final salas = snapshot.data!;
+          return FutureBuilder<Map<String, String>>(
+            future: _userIdToUsernameFuture,
+            builder: (context, userMapSnapshot) {
+              if (userMapSnapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              } else if (userMapSnapshot.hasError) {
+                return Center(child: Text('Error: \\${userMapSnapshot.error}'));
+              } else if (!userMapSnapshot.hasData) {
+                return const Center(child: Text('No user data.'));
+              }
+              final userIdToUsername = userMapSnapshot.data!;
+              return ListView.builder(
+                itemCount: salas.length,
+                itemBuilder: (context, index) {
+                  final sala = salas[index];
+                  final users = List<String>.from(sala['usuarios'] ?? []);
+                  final peerId = users.firstWhere((id) => id != widget.currentUser.id, orElse: () => '');
+                  final peerUsername = userIdToUsername[peerId] ?? peerId;
+                  return ListTile(
+                    leading: const Icon(Icons.chat),
+                    title: Text(peerUsername),
+                    subtitle: Text('Sala ID: \\${sala['id']}'),
+                    onTap: () => _openChat(sala['id'], peerUsername),
+                  );
+                },
+              );
+            },
           );
         },
       ),

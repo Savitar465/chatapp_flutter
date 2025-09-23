@@ -16,7 +16,7 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   User? _currentUser;
-  static const serverUrl = 'ws://192.168.1.21:3001/eventos?room=660a1c4f9f1a2b3c4d5e6f81';
+  static const serverUrl = 'ws://192.168.1.21:3001/eventos';
 
   void _handleLogin(User user) {
     setState(() {

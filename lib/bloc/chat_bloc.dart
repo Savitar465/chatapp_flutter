@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../models/chat_message.dart';
+import '../services/event_service.dart';
 import '../services/socket_service.dart';
 import 'chat_event.dart';
 import 'chat_state.dart';
@@ -18,22 +19,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<void> _onLoadChat(LoadChat event, Emitter<ChatState> emit) async {
     emit(state.copyWith(status: ChatStatus.loading));
 
-    // connect to socket server (URL contains room/query parameters)
-    // include an initial 'mensaje' param with usuario and sala so server receives it on connect
-    String sala = event.peerId;
+    // Fetch message history from backend using salaId
+    List<ChatMessage> history = [];
     try {
-      final uri = Uri.parse(serverUrl);
-      sala = uri.queryParameters['room'] ?? uri.queryParameters['sala'] ?? event.peerId;
+      history = await EventService.fetchEventsBySala(event.salaId);
     } catch (_) {}
 
-    final mensaje = {
-      'usuario': event.userId,
-      'tipo': 'connect',
-      'sala': sala,
-      'usuAudit': 'origin',
-    };
+    // connect to socket server (URL contains room/query parameters)
+    String sala = event.salaId;
 
-    await _socketService.connect(serverUrl, mensaje: mensaje);
+    await _socketService.connect("$serverUrl?room=$sala");
 
     // listen for incoming private messages
     _socketService.onPrivateMessage((data) {
@@ -43,22 +38,27 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       } catch (_) {}
     });
 
-    // For now, no message history is loaded from server; set loaded.
-    emit(state.copyWith(status: ChatStatus.loaded));
+    emit(state.copyWith(status: ChatStatus.loaded, messages: history));
   }
 
   void _onSendMessage(SendMessage event, Emitter<ChatState> emit) {
-    // optimistic UI update: add to local state
-    final updated = List<ChatMessage>.from(state.messages)..add(event.message);
-    emit(state.copyWith(messages: updated));
-
-    // send via socket
+    // Do NOT add to local state here (let the server echo handle it)
+    // _socketService.sendPrivateMessage will send the message to the server
     _socketService.sendPrivateMessage(event.message.toMap());
   }
 
   void _onReceivedMessage(ReceivedMessage event, Emitter<ChatState> emit) {
-    final updated = List<ChatMessage>.from(state.messages)..add(event.message);
-    emit(state.copyWith(messages: updated));
+    // Only add if not already present (by id or by unique content)
+    final exists = state.messages.any((m) =>
+      m.id == event.message.id ||
+      (m.senderId == event.message.senderId &&
+       m.text == event.message.text &&
+       m.timestamp == event.message.timestamp)
+    );
+    if (!exists) {
+      final updated = List<ChatMessage>.from(state.messages)..add(event.message);
+      emit(state.copyWith(messages: updated));
+    }
   }
 
   @override

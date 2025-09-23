@@ -86,22 +86,24 @@ class SocketService {
   void sendPrivateMessage(Map<String, dynamic> message) {
     if (_socket == null) return;
 
-    // determine sala: prefer message.receiverId if it's a valid 24-hex ObjectId, otherwise fall back to initial sala
-    String sala = '660a1c4f9f1a2b3c4d5e6f81';
-
+    // Use backend field names directly
     final payload = {
-      'usuario': message['senderId'] ?? '',
+      'usuario': message['usuario'] ?? message['senderId'] ?? '',
       'tipo': 'mensaje',
       'data': {
-        'contenido': message['text'] ?? '',
-        'media': message['media'] ?? [],
+        'contenido': message['data'] != null && message['data']['contenido'] != null
+            ? message['data']['contenido']
+            : (message['text'] ?? ''),
+        'media': message['data'] != null && message['data']['media'] != null
+            ? message['data']['media']
+            : (message['media'] ?? []),
       },
-      'sala': sala,
-      'usuariosMencionados': [],
+      'sala': message['sala'] ?? message['salaId'] ?? '',
+      'usuariosMencionados': message['usuariosMencionados'] ?? [],
       'usuAudit': message['usuAudit'] ?? 'origin',
     };
 
-    print(payload.toString());
+    print('SocketService sending payload: ' + payload.toString());
     try {
       _socket?.emit('mensaje', payload);
     } catch (_) {}

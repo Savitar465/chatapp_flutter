@@ -11,11 +11,12 @@ abstract class ChatEvent extends Equatable {
 class LoadChat extends ChatEvent {
   final String userId;
   final String peerId;
+  final String salaId;
 
-  const LoadChat({required this.userId, required this.peerId});
+  const LoadChat({required this.userId, required this.peerId, required this.salaId});
 
   @override
-  List<Object?> get props => [userId, peerId];
+  List<Object?> get props => [userId, peerId, salaId];
 }
 
 class SendMessage extends ChatEvent {
@@ -35,4 +36,3 @@ class ReceivedMessage extends ChatEvent {
   @override
   List<Object?> get props => [message];
 }
-

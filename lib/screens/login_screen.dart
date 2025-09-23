@@ -55,12 +55,13 @@ class _LoginScreenState extends State<LoginScreen> {
         }
         final userData = users[0];
         if (userData['password'] == password) {
-          widget.onLogin(User(username: username));
+          widget.onLogin(User.fromJson(userData));
         } else {
           setState(() {
             _error = 'Contraseña incorrecta';
             _loading = false;
           });
+          return;
         }
       } else {
         setState(() {

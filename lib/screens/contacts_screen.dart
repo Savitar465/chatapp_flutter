@@ -1,9 +1,15 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../bloc/chat_bloc.dart';
+import '../models/user.dart';
+import '../services/sala_service.dart';
+import 'chat_screen.dart';
 
 class ContactsScreen extends StatefulWidget {
-  const ContactsScreen({Key? key}) : super(key: key);
+  final User currentUser;
+  const ContactsScreen({Key? key, required this.currentUser}) : super(key: key);
 
   @override
   State<ContactsScreen> createState() => _ContactsScreenState();
@@ -32,6 +38,45 @@ class _ContactsScreenState extends State<ContactsScreen> {
     }
   }
 
+  Future<void> _handleContactTap(UserContact contact) async {
+    final currentUser = widget.currentUser;
+    final userIds = [currentUser.id, contact.id]..sort();
+    try {
+      // Try to find an existing sala
+      final sala = await SalaService.findSalaWithUsers(userIds);
+      String salaId;
+      if (sala != null) {
+        salaId = sala['id'];
+      } else {
+        // Create new sala
+        final newSala = await SalaService.createSala(
+          usuAudit: currentUser.id,
+          usuarios: userIds,
+        );
+        salaId = newSala['id'];
+      }
+      // Navigate to chat screen
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => BlocProvider(
+            create: (_) => ChatBloc(serverUrl: ''), // Pass correct serverUrl if needed
+            child: ChatScreen(
+              currentUserId: currentUser.username,
+              peerId: contact.username,
+              serverUrl: '', // Pass correct serverUrl if needed
+              salaId: salaId,
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: \\${e.toString()}')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -51,10 +96,12 @@ class _ContactsScreenState extends State<ContactsScreen> {
             itemCount: contacts.length,
             itemBuilder: (context, index) {
               final contact = contacts[index];
+              if (contact.id == widget.currentUser.id) return Container(); // Don't show self
               return ListTile(
                 leading: const Icon(Icons.person),
                 title: Text(contact.username),
                 subtitle: Text(contact.email),
+                onTap: () => _handleContactTap(contact),
               );
             },
           );
@@ -79,4 +126,3 @@ class UserContact {
     );
   }
 }
-
