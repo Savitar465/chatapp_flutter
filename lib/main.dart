@@ -1,27 +1,39 @@
 import 'package:chatapp/screens/chats_list_screen.dart';
+import 'package:chatapp/screens/login_screen.dart';
 import 'package:flutter/material.dart';
+import 'models/user.dart';
 
 void main() {
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  User? _currentUser;
+  static const serverUrl = 'ws://192.168.1.21:3001/eventos?room=660a1c4f9f1a2b3c4d5e6f81';
+
+  void _handleLogin(User user) {
+    setState(() {
+      _currentUser = user;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Replace the demo home with the ChatScreen wrapped in a BlocProvider.
-    const serverUrl = 'ws://192.168.1.21:3001/eventos?room=660a1c4f9f1a2b3c4d5e6f81'; // change to your socket server
-    const currentUserId = '660a1c4f9f1a2b3c4d5e6f71';
-    const peerId = '660a1c4f9f1a2b3c4d5e6f72';
-
     return MaterialApp(
       title: 'Chat App',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.green),
       ),
-      home: ChatsListScreen(currentUserId: currentUserId, serverUrl: serverUrl),
+      home: _currentUser == null
+          ? LoginScreen(onLogin: _handleLogin)
+          : ChatsListScreen(currentUser: _currentUser!, serverUrl: serverUrl),
     );
   }
 }

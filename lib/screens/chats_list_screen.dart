@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../bloc/chat_bloc.dart';
+import '../models/user.dart';
 import 'chat_screen.dart';
+import 'contacts_screen.dart';
 
 class Conversation {
   final String id;
@@ -21,10 +23,10 @@ class Conversation {
 }
 
 class ChatsListScreen extends StatelessWidget {
-  final String currentUserId;
+  final User currentUser;
   final String serverUrl;
 
-  const ChatsListScreen({Key? key, required this.currentUserId, required this.serverUrl}) : super(key: key);
+  const ChatsListScreen({Key? key, required this.currentUser, required this.serverUrl}) : super(key: key);
 
   List<Conversation> _sampleConversations() {
     return [
@@ -67,7 +69,7 @@ class ChatsListScreen extends StatelessWidget {
         builder: (_) => BlocProvider(
           create: (_) => ChatBloc(serverUrl: serverUrl),
           child: ChatScreen(
-            currentUserId: currentUserId,
+            currentUserId: currentUser.username,
             peerId: peerId,
             serverUrl: serverUrl,
           ),
@@ -84,6 +86,17 @@ class ChatsListScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Chats'),
         backgroundColor: Theme.of(context).colorScheme.primary,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.contacts),
+            tooltip: 'Contacts',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (context) => const ContactsScreen()),
+              );
+            },
+          ),
+        ],
       ),
       body: ListView.separated(
         itemCount: conversations.length,
@@ -116,4 +129,3 @@ class ChatsListScreen extends StatelessWidget {
     );
   }
 }
-
